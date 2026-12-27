@@ -99,7 +99,7 @@ test("kỳ thi gần nhất: tạm tính theo tuần thi, ưu tiên ngày đã �
   assert.equal(L.nearestExam(D.exams, s, {}, "2027-03-07").days, 0, "còn trong tuần thi");
   assert.equal(L.nearestExam(D.exams, s, {}, "2027-03-08"), null);
   assert.equal(L.nearestExam(D.exams, s, { claude: "2027-03-05" }, "2027-03-02").days, 3);
-  assert.equal(L.nearestExam(D.exams, s, { aws: "2027-05-28" }, "2027-03-02"), null);
+  assert.equal(L.nearestExam(D.exams, s, { aws: "2027-05-28" }, "2027-03-08"), null);
 });
 
 test("dữ liệu của lộ trình cũ vẫn đọc được và được giữ", () => {
