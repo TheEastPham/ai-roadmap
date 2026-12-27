@@ -47,7 +47,7 @@
         exitCondition: "Một agent chạy thật, có bộ eval và trace",
         notes: [
           "Evaluation đứng trước RAG và agent, vì không đo được thì không biết thay đổi nào tốt hơn.",
-          "DDIA là Designing Data-Intensive Applications, bản 2. Ở lộ trình này DDIA là phần đọc thêm."
+          "DDIA là Designing Data-Intensive Applications, bản 2. Ở lộ trình này DDIA là sách tham khảo, đọc sau cùng (xem chặng 4)."
         ]
       },
       {
@@ -66,8 +66,13 @@
       {
         id: 4, title: "Đào sâu", period: "Từ tháng 6/2027", exitCondition: "Xem lại mỗi quý",
         notes: [
-          "Để sau kỳ thi: rerank, phân quyền tài liệu, cập nhật index; DDIA chương 3, 10, 11 và 12; cho 3–5 người trong team dùng thử một tuần.",
-          "DDIA chương 6, 7, 13 và 14 để dành cho chặng 4."
+          "Để sau kỳ thi: rerank, phân quyền tài liệu, cập nhật index; cho 3–5 người trong team dùng thử một tuần.",
+          "DDIA bản 2 là sách tham khảo để hiểu sâu hơn, đọc khi đã xong các phần trên. Không bắt buộc. Tra theo chủ đề:",
+          "Chương 1: trade-off kiến trúc. Chương 2: percentile, độ tin cậy, khả năng mở rộng.",
+          "Chương 3: event sourcing, lưu trace như chuỗi sự kiện bất biến. Chương 4: B-tree, LSM-tree, full-text, vector index.",
+          "Chương 5: schema evolution, durable execution. Chương 8 và 9: transaction, lỗi từng phần.",
+          "Chương 10: consistency, consensus. Chương 12: change data capture (đọc lướt chương 11).",
+          "Chương 6, 7, 13 và 14: đọc sau các chương trên."
         ]
       }
     ],
@@ -75,19 +80,19 @@
       learn("w1", 1, "2026-12-28", "LLM, structured output và context",
         "Prompt và structured output (20%), context (15%)",
         "token, context, sampling, structured output, chi phí",
-        "AI Engineering. Đọc thêm: DDIA chương 1",
+        "AI Engineering",
         "gọi API 50 lần cho một việc, ghi lại chi phí, độ trễ và số lần sai định dạng. Ép schema, thử hội thoại dài",
         "vì sao cùng một prompt cho kết quả khác nhau, và hệ thống của bạn xử lý điều đó ở đâu?"),
       learn("w2", 2, "2027-01-04", "Evaluation",
         "Không phải một miền thi riêng, nhưng cần để đo các tuần sau",
         "định nghĩa “đúng”, bộ ca kiểm thử, dùng LLM chấm điểm và thiên lệch của nó, regression test",
-        "AI Engineering. Đọc thêm: DDIA chương 2",
+        "AI Engineering",
         "gán nhãn tay 30 ca thật, gồm cả ca khó và ca phải từ chối",
         "vì sao độ chính xác trung bình 90% vẫn có thể không dùng được?"),
       learn("w5", 3, "2027-01-11", "RAG",
         "Ngoài năm miền thi; giữ vì dùng được cho công việc",
         "embedding, chunking, tìm theo từ khóa, theo vector và kết hợp, trích nguồn",
-        "AI Engineering. Đọc thêm: DDIA chương 4",
+        "AI Engineering",
         "so ba cách tìm trên cùng bộ câu hỏi, đo recall@5",
         "câu trả lời sai là do tìm sai hay do sinh sai, và bạn chứng minh bằng gì?"),
       learn("cc", 4, "2027-01-18", "Claude Code",
@@ -107,7 +112,7 @@
       learn("w6", 6, "2027-02-01", "Agent cơ bản",
         "Kiến trúc và điều phối agent (27%)",
         "workflow so với agent, vòng lặp",
-        "AI Engineering. Đọc thêm: DDIA chương 5",
+        "AI Engineering",
         "giải cùng một việc bằng workflow cố định và bằng agent, so chất lượng với chi phí",
         "việc nào của team không nên dùng agent?"),
       { id: "tet", stageId: 1, type: "break", start: "2027-02-08", title: "Nghỉ Tết",
@@ -115,7 +120,7 @@
       learn("w7", 7, "2027-02-15", "Agent chịu lỗi và nhiều agent",
         "Kiến trúc và điều phối agent (27%)",
         "retry, timeout, giới hạn bước và chi phí, prompt injection, điều phối, quyền tối thiểu, điểm cần người duyệt",
-        "AI Engineering. Đọc thêm: DDIA chương 8 và 9",
+        "AI Engineering",
         "tắt tiến trình giữa chừng và cho tool lỗi, rồi kiểm tra không có hành động nào bị lặp. Vẽ lại kiến trúc dự án, nêu lý do từng lựa chọn",
         "agent bị timeout sau khi gọi API ghi dữ liệu thì làm gì tiếp?"),
 
