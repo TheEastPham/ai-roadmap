@@ -25,8 +25,8 @@ test("tuần hiện tại: trước, trong, Tết, sau, và các biên", () => {
   assert.equal(at("2027-02-08").status, "break");
   assert.equal(at("2027-02-14").status, "break");
   assert.equal(at("2027-02-15").week.id, "w7");
-  assert.equal(at("2027-05-30").week.id, "a8");
-  assert.equal(at("2027-05-31").status, "after");
+  assert.equal(at("2027-03-07").week.id, "m2");
+  assert.equal(at("2027-03-08").status, "after");
 });
 
 test("ngày theo giờ máy, không lệch sang UTC", () => {
@@ -35,15 +35,15 @@ test("ngày theo giờ máy, không lệch sang UTC", () => {
 });
 
 test("dời lịch: chỉ tuần được chọn và các tuần sau, Tết đứng yên", () => {
-  const s = L.schedule(D.weeks, [{ from: "w3", weeks: 1 }]);
+  const s = L.schedule(D.weeks, [{ from: "w5", weeks: 1 }]);
   assert.equal(byId(s, "w2").start, "2027-01-04");
-  assert.equal(byId(s, "w3").start, "2027-01-18");
+  assert.equal(byId(s, "w5").start, "2027-01-18");
   assert.equal(byId(s, "w6").start, "2027-02-15", "nhảy qua Tết");
   assert.equal(byId(s, "w7").start, "2027-02-22");
   assert.equal(byId(s, "tet").start, "2027-02-08");
-  assert.equal(byId(s, "c1").start, "2027-03-08");
+  assert.equal(byId(s, "m1").start, "2027-03-01");
   assert.equal(new Set(s.map((w) => w.start)).size, s.length, "không tuần nào đè nhau");
-  assert.equal(at("2027-01-12", [{ from: "w3", weeks: 1 }]).status, "gap");
+  assert.equal(at("2027-01-12", [{ from: "w5", weeks: 1 }]).status, "gap");
 });
 
 test("dời lịch: dời nhiều tuần qua Tết không chồng nhau", () => {
@@ -54,12 +54,12 @@ test("dời lịch: dời nhiều tuần qua Tết không chồng nhau", () => {
 });
 
 test("dời lịch: hoàn tác được, không cho đè tuần trước hoặc Tết", () => {
-  const later = L.tryShift(D.weeks, [], "w3", 2);
+  const later = L.tryShift(D.weeks, [], "w5", 2);
   assert.ok(later.ok);
-  const back = L.tryShift(D.weeks, later.shifts, "w3", -2);
+  const back = L.tryShift(D.weeks, later.shifts, "w5", -2);
   assert.ok(back.ok);
   assert.deepEqual(L.schedule(D.weeks, back.shifts).map((w) => w.start), base().map((w) => w.start));
-  assert.equal(L.tryShift(D.weeks, [], "w3", -1).ok, false);
+  assert.equal(L.tryShift(D.weeks, [], "w5", -1).ok, false);
   assert.equal(L.tryShift(D.weeks, [], "w7", -1).ok, false);
   for (const bad of [0, 1.5, 53, NaN]) assert.equal(L.tryShift(D.weeks, [], "w1", bad).ok, false);
   assert.equal(L.tryShift(D.weeks, [], "tet", 1).ok, false);
@@ -79,7 +79,7 @@ test("nhịp học và cảnh báo tuần trước", () => {
   assert.equal(L.overdueWeeks(s, {}, "2027-01-04").length, 1);
   assert.equal(L.overdueWeeks(s, { w1: passed }, "2027-01-04").length, 0);
   assert.equal(L.overdueWeeks(s, {}, "2027-02-14").length, 6, "Tết không tính");
-  assert.deepEqual(L.unpassedBefore(s, { w1: passed }, "w3").map((w) => w.id), ["w2"]);
+  assert.deepEqual(L.unpassedBefore(s, { w1: passed }, "w5").map((w) => w.id), ["w2"]);
   assert.equal(L.nextWeek(s, { w1: passed }).id, "w2");
 });
 
@@ -92,13 +92,28 @@ test("sẵn sàng thi: hai lần gần nhất theo ngày đều từ 80", () => 
   assert.equal(L.isReady([m("2027-03-01", 10), m("2027-03-01", 90), m("2027-03-01", 90)]), true);
 });
 
-test("kỳ thi gần nhất: tạm tính theo tuần thi, ưu tiên ngày đã đặt", () => {
+test("kỳ thi gần nhất: tạm tính theo tuần thi, ưu tiên ngày đã đặt, bỏ qua kỳ đang hoãn", () => {
   const s = base();
-  const a = L.nearestExam(D.exams, s, {}, "2027-03-28");
-  assert.deepEqual([a.exam.id, a.date, a.days, a.estimated], ["claude", "2027-03-29", 1, true]);
-  assert.equal(L.nearestExam(D.exams, s, { claude: "2027-04-02" }, "2027-03-30").days, 3);
-  assert.equal(L.nearestExam(D.exams, s, {}, "2027-04-01").exam.id, "aws");
-  assert.equal(L.nearestExam(D.exams, s, {}, "2027-06-01"), null);
+  const a = L.nearestExam(D.exams, s, {}, "2027-02-28");
+  assert.deepEqual([a.exam.id, a.date, a.days, a.estimated], ["claude", "2027-03-01", 1, true]);
+  assert.equal(L.nearestExam(D.exams, s, {}, "2027-03-07").days, 0, "còn trong tuần thi");
+  assert.equal(L.nearestExam(D.exams, s, {}, "2027-03-08"), null);
+  assert.equal(L.nearestExam(D.exams, s, { claude: "2027-03-05" }, "2027-03-02").days, 3);
+  assert.equal(L.nearestExam(D.exams, s, { aws: "2027-05-28" }, "2027-03-02"), null);
+});
+
+test("dữ liệu của lộ trình cũ vẫn đọc được và được giữ", () => {
+  const old = L.emptyState();
+  old.progress = { w3: passed, c1: { done: true }, a8: { done: true } };
+  old.shifts = [{ from: "c1", weeks: 1 }];
+  old.mocks.aws = [{ date: "2027-05-01", score: 90, note: "" }];
+  old.examDates.aws = "2027-05-28";
+  old.tasks.cloud = true;
+  const back = L.validateState(JSON.parse(JSON.stringify(old)), D);
+  assert.deepEqual(back.progress, old.progress);
+  assert.deepEqual(back.mocks.aws, old.mocks.aws);
+  assert.equal(back.examDates.aws, "2027-05-28");
+  assert.deepEqual(L.schedule(D.weeks, back.shifts).map((w) => w.start), base().map((w) => w.start));
 });
 
 test("nhắc sao lưu sau hơn 7 ngày", () => {
@@ -115,11 +130,11 @@ test("nhắc sao lưu sau hơn 7 ngày", () => {
 test("xuất rồi nhập lại giữ nguyên dữ liệu", () => {
   const s = L.emptyState();
   s.progress.w1 = { ...passed, post: "<img src=x onerror=alert(1)>\nxuống dòng" };
-  s.progress.c1 = { done: true };
+  s.progress.m1 = { done: true };
   s.shifts = [{ from: "w2", weeks: 1 }];
   s.mocks.claude = [{ date: "2027-03-22", score: 82.5, note: "lần 1" }];
   s.examDates.aws = "2027-05-28";
-  s.tasks.cloud = true;
+  s.tasks.project = true;
   s.firstChangeAt = "2027-01-01";
   const back = L.parseImport(L.exportText(s, "2027-03-23"), D);
   assert.deepEqual(back, { ...s, lastExportAt: "2027-03-23" });

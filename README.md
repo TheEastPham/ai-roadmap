@@ -4,6 +4,7 @@ Web tĩnh, không cần build. Mở `index.html` là chạy.
 
 ## Sửa nội dung
 Toàn bộ nội dung lộ trình nằm trong `data.js`. Đừng đổi `id` của tuần: dữ liệu đã lưu gắn theo `id`.
+Bỏ một tuần thì thêm `id` cũ vào `RETIRED_WEEKS` trong `logic.js`.
 
 ## Test
     node --test tests/*.test.js

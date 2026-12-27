@@ -63,7 +63,7 @@
   const range = (w) => `${short(w.start)} – ${fmt(w.end)}`;
   const link = (s) => h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.label);
   const sched = () => L.schedule(D.weeks, state.shifts);
-  const num = (w) => (w.type === "learn" ? "Tuần " + w.id.slice(1) : "Tuần " + short(w.start));
+  const num = (w) => (w.type === "learn" ? "Tuần " + w.no : "Tuần " + short(w.start));
 
   function badge(week) {
     const p = progress(week.id);
@@ -86,7 +86,7 @@
     else if (pos.status === "week") { title = `${num(pos.week)}: ${pos.week.title}`; sub = `Chặng ${pos.week.stageId} · ${range(pos.week)}`; }
     else if (pos.status === "break") { title = pos.week.title; sub = `${range(pos.week)}. ${pos.week.note}`; }
     else if (pos.status === "gap") { title = "Tuần trống (do dời lịch)"; sub = `Tiếp theo: ${pos.week.title}, từ ${fmt(pos.week.start)}`; }
-    else { title = "Chặng 4: Đào sâu"; sub = D.stages[3].period + ". " + D.stages[3].exitCondition + "."; }
+    else { title = "Đã hết lịch học"; sub = `Chặng AWS đang hoãn. Đào sâu: ${D.stages[3].period.toLowerCase()}. ${D.stages[3].exitCondition}.`; }
 
     const out = [
       h("p", { class: "muted" }, "Hôm nay " + fmt(t)),
@@ -96,7 +96,7 @@
         card(h("div", { class: "muted" }, "Nhịp học"),
           h("div", { class: "big", id: "pace" }, late.length ? `Trễ ${late.length} tuần` : pos.status === "before" ? "Chưa bắt đầu" : "Đúng nhịp")),
         card(h("div", { class: "muted" }, "Kỳ thi gần nhất"),
-          exam ? [h("div", { class: "big", id: "exam-days" }, exam.days === 0 ? "Hôm nay" : `${exam.days} ngày`),
+          exam ? [h("div", { class: "big", id: "exam-days" }, exam.days === 0 ? (exam.estimated ? "Tuần này" : "Hôm nay") : `${exam.days} ngày`),
                   h("div", { class: "muted" }, `${exam.exam.id === "aws" ? "AWS" : "Claude"} · ${fmt(exam.date)}${exam.estimated ? " (tạm tính: đầu tuần thi)" : ""}`)]
                : h("div", { id: "exam-days" }, "Đã qua các ngày thi")))
     ];
@@ -170,7 +170,8 @@
 
   function learnBody(w) {
     const p = progress(w.id);
-    const question = [h("h2", null, "Câu hỏi qua cửa"), h("p", { id: "gate" }, w.gate)];
+    const question = [h("h2", null, "Câu hỏi qua cửa"), h("p", { id: "gate" }, w.gate),
+      w.proposedGate ? h("p", { class: "muted" }, "Câu hỏi do Claude đề xuất, không có trong roadmap gốc. Sửa trong data.js nếu muốn.") : null];
     if (!p.preAt) {
       const area = h("textarea", { id: "pre", value: p.preDraft || "", oninput: () => {
         update(w.id, { preDraft: area.value });
@@ -203,7 +204,8 @@
     };
     const out = [
       card(h("h2", null, "Nội dung"), h("p", null, w.content),
-        h("h3", null, "Chương DDIA"), h("p", null, w.ddia),
+        h("h3", null, "Miền thi"), h("p", null, w.examDomain),
+        h("h3", null, "Đọc"), h("p", null, w.read),
         h("h3", null, "Bài thực hành"), h("p", null, w.practice)),
       card(h("h2", null, "6 giờ trong tuần"), h("ol", null, D.method.steps.map((x) => h("li", null, h("strong", null, x.time + ": "), x.text))),
         D.method.notes.map((n) => h("p", { class: "muted" }, n))),
@@ -226,10 +228,7 @@
   function examBody(w) {
     const exam = D.exams.find((e) => e.id === D.stages[w.stageId - 1].examId);
     return [
-      card(h("h2", null, "Miền kiến thức"), h("p", null, w.domains),
-        h("h3", null, "Tỷ trọng"),
-        h("p", null, w.weight, w.sharedWith ? ` (tính chung cho hai tuần ${w.sharedWith})` : ""),
-        h("h3", null, "Thực hành"), h("p", null, w.practice),
+      card(h("h2", null, "Việc trong tuần"), h("p", null, w.practice),
         h("label", { class: "check" },
           h("input", { type: "checkbox", id: "done", checked: progress(w.id).done, onchange: (e) => { update(w.id, { done: e.target.checked }); render(true); } }),
           h("span", null, "Đã xong tuần này"))),
@@ -266,6 +265,7 @@
     for (const x of L.examDates(D.exams, s, state.examDates)) {
       const e = x.exam, mocks = state.mocks[e.id];
       const stage = D.stages.find((st) => st.examId === e.id);
+      const estimate = x.week ? `Chưa đặt. Tạm tính là đầu tuần thi, ${fmt(x.date)}.` : "Đang hoãn, chưa xếp lịch.";
       const dateInput = h("input", { type: "date", id: "date-" + e.id, value: state.examDates[e.id] || "", onchange: () => {
         if (L.isDate(dateInput.value)) state.examDates[e.id] = dateInput.value; else delete state.examDates[e.id];
         save(); render(true);
@@ -288,6 +288,7 @@
       const rows = mocks.map((m, i) => ({ m, i })).sort((a, b) => L.dayNum(b.m.date) - L.dayNum(a.m.date) || b.i - a.i);
       out.push(card(
         h("h2", null, e.name),
+        e.postponed ? h("p", null, h("span", { class: "badge warn" }, "Đang hoãn")) : null,
         h("p", { id: "ready-" + e.id }, L.isReady(mocks)
           ? h("span", { class: "badge ok" }, "Sẵn sàng thi")
           : h("span", { class: "badge" }, "Cần hai lần thi thử gần nhất từ 80%")),
@@ -298,8 +299,8 @@
         h("table", null, h("tbody", null, e.domains.map((d) => h("tr", null, h("td", null, d.name), h("td", null, d.weight + "%"))))),
         h("h3", null, "Nguồn"), h("div", { class: "links" }, e.sources.map(link)),
         h("label", { for: dateInput.id }, "Ngày thi của bạn"), dateInput,
-        x.estimated ? h("p", { class: "muted" }, `Chưa đặt. Tạm tính là đầu tuần thi, ${fmt(x.date)}.`) : null,
-        !x.estimated && L.diffDays(x.week.start, x.date) < 0
+        x.estimated ? h("p", { class: "muted" }, estimate) : null,
+        !x.estimated && x.week && L.diffDays(x.week.start, x.date) < 0
           ? h("p", { class: "note" }, `Lịch ôn đã vượt ngày thi: tuần “${x.week.title}” bắt đầu ${fmt(x.week.start)}.`) : null,
         h("h3", null, "Điểm thi thử"),
         rows.length ? h("table", null, h("tbody", null, rows.map(({ m, i }) => h("tr", null,

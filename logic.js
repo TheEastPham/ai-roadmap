@@ -6,6 +6,8 @@
   const APP_ID = "ai-roadmap";
   const PASS_SCORE = 80;
   const BACKUP_DAYS = 7;
+  // Tuần của lộ trình cũ: không hiển thị nữa nhưng dữ liệu đã nhập vẫn được giữ và xuất ra.
+  const RETIRED_WEEKS = ["w3", "w4", "w8", "c1", "c2", "c3", "c4", "c5", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
 
   // Ngày được biểu diễn bằng chuỗi YYYY-MM-DD; tính toán theo số ngày để không lệch múi giờ.
   const dayNum = (iso) => {
@@ -104,16 +106,17 @@
 
   function examDates(exams, sched, chosen) {
     return exams.map((e) => {
-      const week = sched.find((w) => w.id === e.examWeekId);
+      const week = sched.find((w) => w.id === e.examWeekId) || null;
       const set = chosen[e.id];
-      return { exam: e, date: set || week.start, estimated: !set, week };
+      return { exam: e, date: set || (week && week.start), estimated: !set, week };
     });
   }
   function nearestExam(exams, sched, chosen, today) {
-    const upcoming = examDates(exams, sched, chosen)
-      .filter((x) => diffDays(today, x.date) >= 0)
+    const upcoming = examDates(exams.filter((e) => !e.postponed), sched, chosen)
+      // Ngày tạm tính còn hiệu lực đến hết tuần thi.
+      .filter((x) => diffDays(today, x.estimated ? x.week.end : x.date) >= 0)
       .sort((a, b) => dayNum(a.date) - dayNum(b.date));
-    return upcoming.length ? { ...upcoming[0], days: diffDays(today, upcoming[0].date) } : null;
+    return upcoming.length ? { ...upcoming[0], days: Math.max(0, diffDays(today, upcoming[0].date)) } : null;
   }
 
   const emptyState = () => ({
@@ -150,7 +153,7 @@
     const out = emptyState();
     const weekIds = new Set(data.weeks.filter((w) => w.type !== "break").map((w) => w.id));
     for (const [id, p] of Object.entries(raw.progress)) {
-      if (!weekIds.has(id)) fail("Có tuần không tồn tại trong lộ trình.");
+      if (!weekIds.has(id) && !RETIRED_WEEKS.includes(id)) fail("Có tuần không tồn tại trong lộ trình.");
       if (!isObj(p)) fail("Sai dữ liệu tuần " + id + ".");
       const clean = {};
       for (const k of ["preDraft", "pre", "post", "evidence"]) {
@@ -170,7 +173,7 @@
       out.progress[id] = clean;
     }
     for (const s of raw.shifts) {
-      if (!isObj(s) || !weekIds.has(s.from) || !Number.isInteger(s.weeks) || s.weeks === 0 || Math.abs(s.weeks) > 52) fail("Sai dữ liệu dời lịch.");
+      if (!isObj(s) || !(weekIds.has(s.from) || RETIRED_WEEKS.includes(s.from)) || !Number.isInteger(s.weeks) || s.weeks === 0 || Math.abs(s.weeks) > 52) fail("Sai dữ liệu dời lịch.");
       out.shifts.push({ from: s.from, weeks: s.weeks });
     }
     for (const e of data.exams) {
