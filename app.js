@@ -31,7 +31,7 @@
   function save() {
     if (!state.firstChangeAt) state.firstChangeAt = today();
     if (readOnly) return false;
-    try { localStorage.setItem(KEY, JSON.stringify(state)); storageError = ""; return true; }
+    try { localStorage.setItem(KEY, JSON.stringify(state)); storageError = ""; changed(); return true; }
     catch (e) { storageError = "Không lưu được (bộ nhớ đầy hoặc bị chặn). Hãy xuất file sao lưu ngay."; renderBanners(); return false; }
   }
   const progress = (id) => state.progress[id] || {};
@@ -43,6 +43,110 @@
   function updateAnswer(id, q, patch) {
     state.progress[id] = L.withAnswer(state.progress[id], q, patch);
     save();
+  }
+
+  /* ---------- đồng bộ giữa các máy (cloud.js, sync.js) ---------- */
+  const META_KEY = "ai-roadmap-sync";
+  const cloud = window.Cloud && window.Cloud.enabled ? window.Cloud : null;
+  let user = null, syncStatus = { kind: "off" }, cloudError = "", syncTimer = 0, lastInput = 0;
+
+  const readMeta = () => { try { return JSON.parse(localStorage.getItem(META_KEY)); } catch (e) { return null; } };
+  const writeMeta = (m) => { try { if (m) localStorage.setItem(META_KEY, JSON.stringify(m)); else localStorage.removeItem(META_KEY); } catch (e) { /* lần sau so lại từ đầu */ } };
+
+  // Vẽ lại mà không làm mất con trỏ; đang gõ thì chờ gõ xong.
+  function refresh() {
+    if (Date.now() - lastInput < 3000) { setTimeout(refresh, 1000); return; }
+    const el = document.activeElement, id = el && main.contains(el) ? el.id : "";
+    render(true);
+    const next = id && document.getElementById(id);
+    if (next) next.focus({ preventScroll: true });
+  }
+  const engine = cloud && window.Sync.create({
+    backend: cloud, data: D, readMeta, writeMeta,
+    getState: () => (readOnly ? null : JSON.parse(JSON.stringify(state))),
+    applyState: (s) => {
+      state = s;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { storageError = "Không lưu được (bộ nhớ đầy hoặc bị chặn). Hãy xuất file sao lưu ngay."; }
+      refresh();
+    },
+    onStatus: (s) => { const before = syncStatus.kind; syncStatus = s; renderCloud(); if (s.kind !== before && s.kind !== "busy") renderBanners(); }
+  });
+  function changed() {
+    if (!engine || !user) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => engine.sync(), 2000);
+  }
+  let watching = false;
+  async function watchUser() {
+    if (watching) return;
+    watching = true;
+    try {
+      await cloud.watch((u) => {
+        user = u; cloudError = "";
+        if (u) engine.signedIn(u.uid); else engine.signedOut();
+        renderCloud(); renderBanners();
+      });
+    } catch (e) { watching = false; cloudError = "Không kết nối được Firebase. Kiểm tra mạng rồi thử lại."; renderCloud(); }
+  }
+  async function signIn() {
+    cloudError = "";
+    try { await watchUser(); await cloud.signIn(); }
+    catch (e) {
+      const code = (e && e.code) || "";
+      cloudError = /popup-closed|cancelled-popup/.test(code) ? "" : code === "auth/popup-blocked" ? "Trình duyệt chặn cửa sổ đăng nhập. Hãy cho phép rồi thử lại."
+        : code === "auth/unauthorized-domain" || code === "auth/operation-not-supported-in-this-environment" ? "Địa chỉ này chưa được phép đăng nhập. Hãy mở bản trên web thay vì file trên máy." : "Không đăng nhập được. " + code;
+      renderCloud();
+    }
+  }
+  async function signOut(wipe) {
+    if (wipe) {
+      if (!confirm("Đăng xuất và xóa tiến độ trên máy này?\nBản trên mạng vẫn còn, đăng nhập lại là có.")) return;
+      // Đồng bộ lần cuối; chưa lên được mạng thì không xóa.
+      await engine.sync();
+      if (syncStatus.kind !== "ok" || window.Sync.canon(readMeta().base) !== window.Sync.canon(state)) { cloudError = "Chưa đồng bộ xong nên chưa xóa. Hãy thử lại."; renderCloud(); return; }
+    }
+    clearTimeout(syncTimer);
+    try { await cloud.signOut(); } catch (e) { cloudError = "Không đăng xuất được, hãy thử lại."; renderCloud(); return; }
+    if (wipe) {
+      state = L.emptyState(); writeMeta(null);
+      try { localStorage.removeItem(KEY); } catch (e) { /* bộ nhớ bị chặn */ }
+      render(true);
+    }
+  }
+  const SYNC_TEXT = { busy: "Đang đồng bộ…", ok: "Đã đồng bộ ✓", error: "Chưa đồng bộ", conflict: "Cần chọn bản", account: "Khác tài khoản" };
+  const syncButton = (text, onclick, cls) => h("button", { type: "button", class: cls || "", onclick }, text);
+  function conflictNote() {
+    if (syncStatus.kind === "account") return h("div", { class: "note", role: "alert" }, "Tiến độ trên máy này thuộc một tài khoản khác. Bạn muốn làm gì?",
+      h("div", { class: "row" }, syncButton("Gộp vào tài khoản này", () => engine.adopt()), syncButton("Đăng xuất", () => signOut(false))));
+    if (syncStatus.kind !== "conflict") return null;
+    const names = [...new Set(syncStatus.paths.map((x) => {
+      const w = x[0] === "progress" && D.weeks.find((y) => y.id === x[1]);
+      return w ? w.title : x[0] === "shifts" ? "lịch đã dời" : x[0] === "examDates" ? "ngày thi" : "mục khác";
+    }))];
+    return h("div", { class: "note", role: "alert" }, "Hai máy cùng sửa một chỗ khác nhau: " + names.join(", ") + ". Giữ bản nào cho những chỗ này? Phần còn lại vẫn được gộp đủ.",
+      h("div", { class: "row" }, syncButton("Giữ bản máy này", () => engine.resolve("local")), syncButton("Giữ bản trên mạng", () => engine.resolve("remote"))));
+  }
+  function cloudCard() {
+    if (!cloud) return null;
+    return [h("h2", null, "Đồng bộ giữa các máy"),
+      user ? [
+        h("p", null, h("span", { class: "badge " + (syncStatus.kind === "ok" ? "ok" : syncStatus.kind === "busy" ? "" : "warn") }, SYNC_TEXT[syncStatus.kind] || ""), " " + user.name),
+        syncStatus.message ? h("p", { class: "muted" }, syncStatus.message) : null,
+        h("div", { class: "row" }, syncButton("Đồng bộ ngay", () => engine.sync()), syncButton("Đăng xuất", () => signOut(false)),
+          syncButton("Đăng xuất và xóa trên máy này", () => signOut(true), "danger"))
+      ] : [
+        h("p", { class: "muted" }, "Đăng nhập để mở máy nào cũng thấy tiến độ của bạn. Người khác không xem hay sửa được. Đừng ghi thông tin công ty vào câu trả lời."),
+        syncButton("Đăng nhập bằng Google", signIn, "primary")
+      ],
+      cloudError ? h("p", { class: "note", role: "alert" }, cloudError) : null];
+  }
+  function renderCloud() {
+    if (!cloud) return;
+    const tag = document.getElementById("cloud");
+    tag.hidden = false;
+    tag.textContent = user ? SYNC_TEXT[syncStatus.kind] || "Đồng bộ" : "Đăng nhập";
+    const box = document.getElementById("cloud-card");
+    if (box) box.replaceChildren(...[cloudCard()].flat(Infinity).filter(Boolean));
   }
 
   /* ---------- tiện ích DOM ---------- */
@@ -375,7 +479,7 @@
         ev.preventDefault();
         const v = Number(score.value);
         if (!L.isDate(day.value) || score.value === "" || !(v >= 0 && v <= 100)) return;
-        mocks.push({ date: day.value, score: v, note: note.value });
+        state.mocks[e.id].push({ date: day.value, score: v, note: note.value });
         save(); render(true);
       } },
         h("label", { for: day.id }, "Ngày thi thử"), day,
@@ -401,11 +505,13 @@
         !x.estimated && x.week && L.diffDays(x.week.start, x.date) < 0
           ? h("p", { class: "note" }, `Lịch ôn đã vượt ngày thi: tuần “${x.week.title}” bắt đầu ${fmt(x.week.start)}.`) : null,
         h("h3", null, "Điểm thi thử"),
-        rows.length ? h("table", null, h("tbody", null, rows.map(({ m, i }) => h("tr", null,
+        rows.length ? h("table", null, h("tbody", null, rows.map(({ m }) => h("tr", null,
           h("td", null, fmt(m.date) + " · " + m.score + "%", m.note ? h("div", { class: "muted text" }, m.note) : null),
           h("td", null, h("button", { type: "button", class: "danger", "aria-label": `Xóa điểm ${m.score}% ngày ${fmt(m.date)}`, onclick: () => {
             if (!confirm("Xóa lần thi thử này?")) return;
-            mocks.splice(i, 1); save(); render(true);
+            const now = state.mocks[e.id], at = now.findIndex((y) => y.date === m.date && y.score === m.score && y.note === m.note);
+            if (at >= 0) now.splice(at, 1);
+            save(); render(true);
           } }, "Xóa")))))) : h("p", { class: "muted" }, "Chưa có lần thi thử nào."),
         form));
     }
@@ -450,8 +556,9 @@
     return [
       h("h1", null, "Dữ liệu"),
       flash ? h("p", { class: "note", role: "status" }, flash) : null,
+      cloud ? h("section", { class: "card", id: "cloud-card" }, cloudCard()) : null,
       card(h("h2", null, "Sao lưu"),
-        h("p", { class: "muted" }, "Dữ liệu chỉ nằm trong trình duyệt này. Lần xuất gần nhất: " + (state.lastExportAt ? fmt(state.lastExportAt) : "chưa có") + "."),
+        h("p", { class: "muted" }, (user ? "" : "Dữ liệu chỉ nằm trong trình duyệt này. ") + "Lần xuất gần nhất: " + (state.lastExportAt ? fmt(state.lastExportAt) : "chưa có") + "."),
         h("button", { type: "button", class: "primary", id: "export", onclick: doExport }, "Xuất file JSON")),
       card(h("h2", null, "Khôi phục"),
         h("label", { for: "import" }, "Nhập file JSON (sẽ hỏi lại trước khi ghi đè)"), file),
@@ -467,6 +574,8 @@
   /* ---------- khung ---------- */
   function renderBanners() {
     const out = [];
+    const ask = conflictNote();
+    if (ask) out.push(ask);
     if (storageError) out.push(h("div", { class: "note", role: "alert" }, storageError));
     if (L.needsBackup(state, today())) out.push(h("div", { class: "note" }, "Đã quá 7 ngày chưa sao lưu. ", h("a", { href: "#data" }, "Xuất file")));
     banners.replaceChildren(...out);
@@ -512,4 +621,19 @@
   applyTheme();
   load();
   render();
+
+  if (cloud) {
+    document.addEventListener("input", () => { lastInput = Date.now(); });
+    // Quay lại trang hoặc có mạng lại thì lấy phần đã học ở máy khác.
+    const pull = () => { if (user && !document.hidden) engine.sync(); };
+    window.addEventListener("online", pull);
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", pull);
+    setInterval(() => { if (syncStatus.kind === "error") pull(); }, 60000);
+    renderCloud();
+    // Đã từng đăng nhập ở máy này thì nối lại ngay; mở trang Dữ liệu thì tải sẵn để nút đăng nhập bật được cửa sổ.
+    const warm = () => { if (readMeta() || location.hash === "#data") watchUser(); };
+    warm();
+    window.addEventListener("hashchange", warm);
+  }
 })();
