@@ -40,6 +40,11 @@
     save();
   }
 
+  function updateAnswer(id, q, patch) {
+    state.progress[id] = L.withAnswer(state.progress[id], q, patch);
+    save();
+  }
+
   /* ---------- tiện ích DOM ---------- */
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -62,6 +67,12 @@
   const short = (iso) => fmt(iso).replace(/\/\d{4}$/, "");
   const range = (w) => `${short(w.start)} – ${fmt(w.end)}`;
   const link = (s) => h("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.label);
+  // [chữ](link) thành link, *chữ* thành in nghiêng; còn lại là chữ thường.
+  const rich = (text) => text.split(/(\[[^\]]+\]\(https:[^)]+\)|\*[^*]+\*)/).map((part) => {
+    const m = /^\[([^\]]+)\]\((.+)\)$/.exec(part);
+    if (m) return link({ label: m[1], url: m[2] });
+    return /^\*.+\*$/.test(part) ? h("em", null, part.slice(1, -1)) : part;
+  });
   const sched = () => L.schedule(D.weeks, state.shifts);
   const num = (w) => (w.type === "learn" ? "Tuần " + w.no : "Tuần " + short(w.start));
 
@@ -69,7 +80,7 @@
     const p = progress(week.id);
     if (L.isComplete(week, p)) return h("span", { class: "badge ok" }, week.type === "learn" ? "Qua cửa" : "Đã xong");
     if (L.diffDays(week.end, today()) > 0) return h("span", { class: "badge warn" }, "Trễ");
-    if (p.preAt || p.preDraft) return h("span", { class: "badge" }, "Đang học");
+    if (p.preAt || p.preDraft || p.answers) return h("span", { class: "badge" }, "Đang học");
     return h("span", { class: "badge" }, "Chưa");
   }
 
@@ -138,16 +149,46 @@
         h("p", null, "Điều kiện để đi tiếp: " + st.exitCondition),
         st.examId && L.isReady(state.mocks[st.examId]) ? h("p", null, h("span", { class: "badge ok" }, "Sẵn sàng thi")) : null,
         study.length ? h("p", { class: "muted" }, `Đã xong ${done}/${study.length} tuần`) : null,
-        st.notes.map((n) => h("p", { class: "muted" }, n)),
+        !st.notes.length ? null : study.length
+          ? h("details", { open: st.id === 2 }, h("summary", null, "Lưu ý của chặng"), list(st.notes))
+          : st.notes.map((n) => h("p", { class: "muted" }, n)),
         st.id === 4 ? [h("p", null, D.afterCerts.intro), list(D.afterCerts.directions), h("h3", null, "Nhịp duy trì"), list(D.afterCerts.rhythm)] : null,
-        h("ul", { class: "weeks" }, weeks.slice().sort((a, b) => L.dayNum(a.start) - L.dayNum(b.start)).map((w) =>
-          w.type === "break"
-            ? h("li", { class: "break" }, `${w.title} (${range(w)}). ${w.note}`)
-            : h("li", null, h("a", { href: "#week/" + w.id, class: pos.week && pos.week.id === w.id && pos.status === "week" ? "current" : null },
-                h("span", null, `${short(w.start)} · ${w.type === "learn" ? num(w) + ": " : ""}${w.title}`), badge(w)))))
+        study.length ? h("ol", { class: "path" }, weeks.slice().sort((a, b) => L.dayNum(a.start) - L.dayNum(b.start)).map((w) => {
+          const now = pos.status !== "gap" && pos.status !== "before" && pos.week && pos.week.id === w.id;
+          return w.type === "break"
+            ? h("li", { class: "break" }, h("strong", null, w.title), h("p", { class: "muted" }, `${range(w)}. ${w.note}`))
+            : roadmapWeek(w, now);
+        })) : null
       ));
     }
     return out;
+  }
+
+  const sourceList = (w) => h("div", { class: "sources" },
+    h("h3", null, "Khóa học (Claude Academy, miễn phí)"),
+    h("ul", null, w.courses.map((c) => h("li", null, h("strong", null, link(c)), ` (khoảng ${c.minutes} phút)`, h("ul", null, c.lessons.map((l) => h("li", null, link(l))))))),
+    h("h3", null, "Tài liệu chính thức"),
+    h("ul", null, w.links.map((l) => h("li", null, link(l)))),
+    w.read || w.ddia ? h("h3", null, "Sách, đọc thêm nếu còn giờ") : null,
+    w.read ? h("p", null, w.read) : null,
+    w.ddia ? [h("p", null, `DDIA bản 2 (khoảng ${w.ddia.minutes} phút):`), list(w.ddia.sections), h("p", { class: "muted" }, w.ddia.why)] : null);
+
+  const accountsOf = (w) => [...new Set(w.accounts)].filter((x) => !x.startsWith("Chỉ")).join(" và ");
+
+  function roadmapWeek(w, now) {
+    const done = L.isComplete(w, progress(w.id));
+    return h("li", { class: (done ? "done " : "") + (now ? "now" : "") },
+      h("p", { class: "muted" }, range(w), w.examDomain ? " · " + w.examDomain : "", now ? " · Tuần này" : ""),
+      h("div", { class: "head" },
+        h("a", { href: "#week/" + w.id }, w.type === "learn" ? `${num(w)}: ${w.title}` : w.title), badge(w)),
+      h("p", null, w.goal),
+      h("p", { class: "output" }, h("strong", null, "Kết quả: "), w.deliverable),
+      w.type === "learn" ? h("p", { class: "account" }, "Tài khoản cần có: ", h("strong", null, accountsOf(w))) : null,
+      h("details", { open: now },
+        h("summary", null, "Cuối tuần bạn làm được gì"),
+        list(w.outcomes),
+        w.topics ? h("p", { class: "muted" }, "Chủ đề: " + w.topics.map((x) => x[0]).join(", ") + ".") : null),
+      w.courses ? h("details", null, h("summary", null, "Học từ đâu"), sourceList(w)) : null);
   }
 
   /* ---------- chi tiết tuần ---------- */
@@ -168,54 +209,85 @@
     return out;
   }
 
+  const goalCard = (w) => card(h("h2", null, "Mục tiêu"), h("p", null, w.goal),
+    h("h3", null, "Cuối tuần bạn làm được"),
+    w.how ? h("ul", null, w.outcomes.map((x, i) => h("li", null, x, h("div", { class: "how" },
+      h("p", null, h("strong", null, "Học: "), rich(w.how[i].learn)),
+      h("p", null, h("strong", null, "Tự làm: "), rich(w.how[i].self)))))) : list(w.outcomes),
+    h("h3", null, "Kết quả cần có"), h("p", null, w.deliverable),
+    w.type === "learn" ? h("p", { class: "account" }, "Tài khoản cần có: ", h("strong", null, accountsOf(w))) : null);
+  const planCard = (w) => card(h("h2", null, "Kế hoạch 6 giờ"),
+    h("ul", null, w.sessions.map(([name, text], i) => h("li", null, h("strong", null, name + ": "), text,
+      w.accounts ? h("p", { class: "account" }, "Dùng: ", h("strong", null, w.accounts[i])) : null))),
+    w.accountNote ? h("p", { class: "output" }, w.accountNote) : null,
+    w.type === "learn" ? D.method.notes.map((n) => h("p", { class: "muted" }, n)) : null);
+
   function learnBody(w) {
     const p = progress(w.id);
-    const question = [h("h2", null, "Câu hỏi qua cửa"), h("p", { id: "gate" }, w.gate),
-      w.proposedGate ? h("p", { class: "muted" }, "Câu hỏi do Claude đề xuất, không có trong roadmap gốc. Sửa trong data.js nếu muốn.") : null];
+    const questions = L.questionsOf(w);
+    const source = h("p", { class: "muted" }, (w.proposedGate ? "Cả ba câu" : "Câu 1, câu 2") + " và ý cần có do Claude soạn. Sửa trong data.js nếu muốn.");
+    const heading = (q, i) => h("h3", null, `Câu ${i + 1} · ${q.level}`);
+
     if (!p.preAt) {
-      const area = h("textarea", { id: "pre", value: p.preDraft || "", oninput: () => {
-        update(w.id, { preDraft: area.value });
-        btn.disabled = !area.value.trim();
-      } });
-      const btn = h("button", { type: "button", class: "primary", id: "unlock", disabled: !(p.preDraft || "").trim(), onclick: () => {
-        if (!area.value.trim()) return;
-        update(w.id, { pre: area.value, preAt: today(), preDraft: "" });
+      const areas = questions.map((q) => h("textarea", { id: "pre-" + q.id, class: "short", "aria-label": q.text, value: L.answerOf(p, q.id).draft || "", oninput: (e) => {
+        updateAnswer(w.id, q.id, { draft: e.target.value });
+        btn.disabled = !ready();
+      } }));
+      const ready = () => areas.every((a) => a.value.trim());
+      const btn = h("button", { type: "button", class: "primary", id: "unlock", disabled: !ready(), onclick: () => {
+        if (!ready()) return;
+        questions.forEach((q, i) => updateAnswer(w.id, q.id, { pre: areas[i].value, draft: "" }));
+        update(w.id, { preAt: today() });
         render(true);
       } }, "Lưu và mở nội dung");
-      return [card(...question,
-        h("label", { for: "pre" }, "Câu trả lời đầu tuần (chưa đọc gì)"), area,
+      return [goalCard(w), card(h("h2", null, "3 câu hỏi qua cửa"),
+        h("p", { class: "muted" }, "Trả lời ngắn khi chưa đọc gì. Câu nào chưa biết thì ghi “chưa biết”."),
+        questions.map((q, i) => [heading(q, i), h("p", null, q.text), areas[i]]),
+        source,
         h("p", { class: "muted" }, "Sau khi lưu sẽ không sửa được, để so sánh cuối tuần cho trung thực."),
         h("div", { class: "row" }, btn)),
-        h("p", { class: "muted" }, "Nội dung, phần đọc và bài thực hành đang ẩn.")];
+        h("p", { class: "muted" }, "Nguồn học, kế hoạch và bài thực hành sẽ hiện sau khi lưu.")];
     }
 
     const status = h("div", { id: "status", role: "status" });
-    const postView = h("div", { class: "text" });
     const refresh = () => {
-      const cur = progress(w.id), missing = L.missingForPass(cur);
-      postView.textContent = (cur.post || "").trim() ? cur.post : "Chưa trả lời.";
+      const missing = L.missingForPass(progress(w.id), w);
       status.replaceChildren(missing.length
         ? h("p", null, h("span", { class: "badge warn" }, "Chưa qua cửa"), " Còn thiếu: " + missing.join(", ") + ".")
         : h("p", null, h("span", { class: "badge ok" }, "Qua cửa")));
     };
-    const field = (key, label, hint) => {
-      const area = h("textarea", { id: key, value: p[key] || "", placeholder: hint, oninput: () => { update(w.id, { [key]: area.value }); refresh(); } });
-      return [h("label", { for: key }, label), area];
+    const questionView = (q, i) => {
+      const a = L.answerOf(p, q.id);
+      const grade = h("details", { class: "grade", hidden: !(a.post || "").trim() },
+        h("summary", null, "Xem ý cần có và tự chấm"), list(q.ok),
+        h("label", { class: "check" },
+          h("input", { type: "checkbox", id: "good-" + q.id, checked: a.good, onchange: (e) => { updateAnswer(w.id, q.id, { good: e.target.checked }); refresh(); } }),
+          h("span", null, "Câu trả lời của tôi đủ các ý này")));
+      return h("div", { class: "question" }, heading(q, i), h("p", null, q.text),
+        h("div", { class: "before" }, h("strong", null, "Đầu tuần: "), h("span", { class: "text" }, a.pre || "Không có, câu này được thêm sau khi bạn đã mở tuần.")),
+        h("label", { for: "post-" + q.id }, "Câu trả lời cuối tuần"),
+        h("textarea", { id: "post-" + q.id, class: "short", value: a.post || "", placeholder: "Trả lời lại, không nhìn tài liệu", oninput: (e) => {
+          updateAnswer(w.id, q.id, { post: e.target.value });
+          grade.hidden = !e.target.value.trim();
+          refresh();
+        } }), grade);
     };
     const out = [
-      card(h("h2", null, "Nội dung"), h("p", null, w.content),
+      goalCard(w),
+      planCard(w),
+      card(h("h2", null, "Nguồn học"), sourceList(w)),
+      card(h("h2", null, "Nội dung"),
+        h("ul", null, w.topics.map(([name, text, codes]) => h("li", null, h("strong", null, name + ": "), text,
+          codes ? h("span", { class: "code" }, " Mục thi " + codes.join(", ")) : null))),
+        h("p", { class: "muted" }, "Chủ đề không ghi mục thi là nền tảng hoặc phục vụ công việc."),
         h("h3", null, "Miền thi"), h("p", null, w.examDomain),
-        h("h3", null, "Đọc"), h("p", null, w.read),
         h("h3", null, "Bài thực hành"), h("p", null, w.practice)),
-      card(h("h2", null, "6 giờ trong tuần"), h("ol", null, D.method.steps.map((x) => h("li", null, h("strong", null, x.time + ": "), x.text))),
-        D.method.notes.map((n) => h("p", { class: "muted" }, n))),
-      card(...question, field("post", "Câu trả lời cuối tuần", "Trả lời lại, không nhìn tài liệu"),
-        h("h3", null, "So sánh"),
-        h("div", { class: "compare" },
-          h("div", null, h("strong", null, "Đầu tuần"), h("p", { class: "muted" }, fmt(p.preAt)), h("div", { class: "text", id: "pre-view" }, p.pre || "")),
-          h("div", null, h("strong", null, "Cuối tuần"), postView))),
+      card(h("h2", null, "3 câu hỏi qua cửa"),
+        h("p", { class: "muted" }, `Trả lời đầu tuần ngày ${fmt(p.preAt)}.`),
+        questions.map(questionView), source),
       card(h("h2", null, "Qua cửa"),
-        field("evidence", "Bằng chứng thực hành (link hoặc ghi chú)", "Link repo, ảnh chụp, số liệu…"),
+        h("label", { for: "evidence" }, "Bằng chứng thực hành (link hoặc ghi chú)"),
+        h("textarea", { id: "evidence", value: p.evidence || "", placeholder: "Link repo, ảnh chụp, số liệu…", oninput: (e) => { update(w.id, { evidence: e.target.value }); refresh(); } }),
         h("label", { class: "check" },
           h("input", { type: "checkbox", id: "taught", checked: p.taught, onchange: (e) => { update(w.id, { taught: e.target.checked }); refresh(); } }),
           h("span", null, "Tôi đã giảng lại cho một người")),
@@ -228,13 +300,14 @@
   function examBody(w) {
     const exam = D.exams.find((e) => e.id === D.stages[w.stageId - 1].examId);
     return [
+      goalCard(w), planCard(w),
       card(h("h2", null, "Việc trong tuần"), h("p", null, w.practice),
         h("label", { class: "check" },
           h("input", { type: "checkbox", id: "done", checked: progress(w.id).done, onchange: (e) => { update(w.id, { done: e.target.checked }); render(true); } }),
           h("span", null, "Đã xong tuần này"))),
       card(h("h2", null, exam.name),
         L.isReady(state.mocks[exam.id]) ? h("p", null, h("span", { class: "badge ok" }, "Sẵn sàng thi")) : null,
-        h("a", { class: "btn", href: "#certs" }, "Thông tin thi và điểm thi thử"))
+        h("a", { class: "btn", href: "#certs" }, "30 mục thi, thông tin thi và điểm thi thử"))
     ];
   }
 
@@ -259,9 +332,34 @@
   }
 
   /* ---------- Chứng chỉ ---------- */
+  const STATUS = { done: "✓ Qua cửa", learning: "Đang học", todo: "Chưa học" };
+
+  function examMap(exam) {
+    const items = Object.entries(D.examTopics).map(([id, name]) => ({ id, name, ...L.topicStatus(D.weeks, state.progress, id) }));
+    const count = (xs, status) => xs.filter((x) => x.status === status).length;
+    const max = Math.max(...exam.domains.map((d) => d.weight));
+    return card(
+      h("h2", null, "30 mục thi Claude"),
+      h("p", { class: "big" }, `${count(items, "done")}/${items.length} mục đã qua cửa`),
+      h("p", { class: "muted" }, `${count(items, "learning")} mục đang học. Thanh càng dài thì miền đó càng nhiều điểm, phần xanh lá là đã qua cửa. Bấm vào một mục để mở tuần học.`),
+      exam.domains.map((d) => {
+        const own = items.filter((x) => x.id.startsWith(d.no + "."));
+        const bar = h("div", { class: "bar", "aria-hidden": "true" }, h("div"));
+        bar.style.width = (d.weight / max) * 100 + "%";
+        bar.firstChild.style.width = (count(own, "done") / own.length) * 100 + "%";
+        return h("section", { class: "domain" },
+          h("div", { class: "domain-head" }, h("h3", null, `${d.no}. ${d.name}`), h("strong", null, d.weight + "%")),
+          bar,
+          h("p", { class: "muted" }, `${count(own, "done")}/${own.length} mục đã qua cửa`),
+          h("div", { class: "tiles" }, own.map((x) => h("a", { class: "tile " + x.status, href: "#week/" + x.weeks[x.weeks.length - 1].id },
+            h("span", { class: "tile-no" }, x.id),
+            h("span", null, h("strong", null, x.name), h("span", { class: "muted" }, x.weeks.map(num).join(", ") + " · " + STATUS[x.status]))))));
+      }));
+  }
+
   function viewCerts() {
     const s = sched();
-    const out = [h("h1", null, "Chứng chỉ"), h("p", { class: "muted" }, D.meta.mockNote)];
+    const out = [h("h1", null, "Chứng chỉ"), examMap(D.exams.find((e) => e.id === "claude")), h("p", { class: "muted" }, D.meta.mockNote)];
     for (const x of L.examDates(D.exams, s, state.examDates)) {
       const e = x.exam, mocks = state.mocks[e.id];
       const stage = D.stages.find((st) => st.examId === e.id);
@@ -295,8 +393,8 @@
         stage.notes.map((n) => h("p", { class: "muted" }, n)),
         list(e.info),
         h("p", { class: "note" }, e.warning),
-        h("h3", null, "Tỷ trọng từng miền"),
-        h("table", null, h("tbody", null, e.domains.map((d) => h("tr", null, h("td", null, d.name), h("td", null, d.weight + "%"))))),
+        e.id === "claude" ? null : [h("h3", null, "Tỷ trọng từng miền"),
+          h("table", null, h("tbody", null, e.domains.map((d) => h("tr", null, h("td", null, d.name), h("td", null, d.weight + "%")))))],
         h("h3", null, "Nguồn"), h("div", { class: "links" }, e.sources.map(link)),
         h("label", { for: dateInput.id }, "Ngày thi của bạn"), dateInput,
         x.estimated ? h("p", { class: "muted" }, estimate) : null,

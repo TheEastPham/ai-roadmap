@@ -7,13 +7,27 @@ const L = require("../logic.js");
 const base = () => L.schedule(D.weeks, []);
 const at = (day, shifts = []) => L.currentPosition(L.schedule(D.weeks, shifts), day);
 const byId = (s, id) => s.find((w) => w.id === id);
-const passed = { preAt: "2026-12-28", pre: "a", post: "b", evidence: "c", taught: true };
+const passed = {
+  preAt: "2026-12-28", pre: "a", post: "b", good: true, evidence: "c", taught: true,
+  answers: { q1: { pre: "a", post: "b", good: true }, q2: { pre: "a", post: "b", good: true } }
+};
+const w1 = D.weeks.find((w) => w.id === "w1");
 
 test("dữ liệu: ngày đều là thứ Hai, không trùng, tỷ trọng đủ 100%", () => {
   for (const w of D.weeks) assert.equal(new Date(w.start + "T00:00:00Z").getUTCDay(), 1, w.id);
   assert.equal(new Set(D.weeks.map((w) => w.id)).size, D.weeks.length);
   for (const e of D.exams) assert.equal(e.domains.reduce((n, d) => n + d.weight, 0), 100, e.id);
   assert.deepEqual(base().map((w) => w.start), D.weeks.map((w) => w.start));
+});
+
+test("mục đọc thêm DDIA: đủ trường, tổng thời gian vừa phần đọc của tuần", () => {
+  const withDdia = D.weeks.filter((w) => w.ddia);
+  assert.deepEqual(withDdia.map((w) => w.id), ["w1", "w2", "ctx", "mcp", "w6", "w7"]);
+  for (const w of withDdia) {
+    assert.ok(w.ddia.minutes > 0 && w.ddia.minutes <= 30, w.id);
+    assert.ok(w.ddia.sections.length > 0 && w.ddia.sections.every((s) => /^Chương \d+ \(.+\) › \S.*\d+%/.test(s)), w.id);
+    assert.ok(w.ddia.why.trim(), w.id);
+  }
 });
 
 test("tuần hiện tại: trước, trong, Tết, sau, và các biên", () => {
@@ -66,11 +80,62 @@ test("dời lịch: hoàn tác được, không cho đè tuần trước hoặc 
 });
 
 test("qua cửa: thiếu bất kỳ điều kiện nào đều không qua", () => {
-  assert.ok(L.isPassed(passed));
-  for (const [k, v] of [["preAt", undefined], ["post", "  \n"], ["evidence", ""], ["taught", false], ["taught", "true"]]) {
-    assert.equal(L.isPassed({ ...passed, [k]: v }), false, k);
+  assert.ok(L.isPassed(passed, w1));
+  for (const [k, v] of [["preAt", undefined], ["pre", " "], ["post", "  \n"], ["good", undefined], ["evidence", ""], ["taught", false], ["taught", "true"], ["answers", undefined]]) {
+    assert.equal(L.isPassed({ ...passed, [k]: v }, w1), false, k);
   }
-  assert.equal(L.isPassed(undefined), false);
+  for (const q of ["q1", "q2"]) for (const patch of [{ post: "" }, { good: false }]) {
+    assert.equal(L.isPassed(L.withAnswer(passed, q, patch), w1), false, q);
+  }
+  assert.equal(L.isPassed(undefined, w1), false);
+});
+
+test("báo đúng câu nào còn thiếu, câu nào chưa đủ ý", () => {
+  const p = L.withAnswer(L.withAnswer(passed, "q1", { post: "" }), "gate", { good: false });
+  assert.deepEqual(L.missingForPass(p, w1), ["câu trả lời cuối tuần (câu 1)", "tự chấm đủ ý (câu 3)"]);
+});
+
+test("tuần đã mở theo bản một câu: giữ câu trả lời cũ ở câu 3, vẫn qua cửa được", () => {
+  const old = { preAt: "2026-12-28", pre: "câu cũ" };
+  assert.equal(L.answerOf(old, "gate").pre, "câu cũ");
+  let p = { ...old, evidence: "c", taught: true };
+  for (const q of ["q1", "q2", "gate"]) p = L.withAnswer(p, q, { post: "b", good: true });
+  assert.equal(p.pre, "câu cũ");
+  assert.ok(L.isPassed(p, w1));
+});
+
+test("nội dung: tuần nào cũng có mục tiêu, kế hoạch và 3 câu hỏi có ý cần có", () => {
+  for (const w of D.weeks.filter((x) => x.type !== "break")) {
+    assert.ok(w.goal && w.deliverable && w.outcomes.length > 1 && w.sessions.length === 4, w.id);
+    if (w.type !== "learn") continue;
+    const qs = L.questionsOf(w);
+    assert.deepEqual(qs.map((q) => q.level), ["Hiểu", "Áp dụng", "Tình huống"], w.id);
+    assert.ok(qs.every((q) => q.text && q.ok.length >= 2), w.id);
+    assert.ok(w.courses.length && w.courses.every((c) => c.url && c.lessons.length && c.minutes > 0), w.id);
+    assert.ok(w.how.every((x) => x.learn && x.self), w.id);
+    assert.equal(w.accounts.length, w.sessions.length, w.id);
+    assert.ok(w.accounts.every(Boolean), w.id);
+    assert.equal(w.how.length, w.outcomes.length, w.id);
+    assert.ok(w.topics.length >= 5 && w.links.every((l) => l.url.startsWith("https://")), w.id);
+  }
+});
+
+test("đủ 30 mục của exam guide, không có mã lạ", () => {
+  const used = new Set(D.weeks.flatMap((w) => (w.topics || []).flatMap((t) => t[2] || [])));
+  assert.equal(Object.keys(D.examTopics).length, 30);
+  assert.deepEqual([...used].sort(), Object.keys(D.examTopics).sort());
+});
+
+test("trạng thái mục thi: chưa học, đang học, qua cửa; mục học ở hai tuần cần qua cả hai", () => {
+  const st = (progress, id) => L.topicStatus(D.weeks, progress, id).status;
+  assert.equal(st({}, "4.2"), "todo");
+  assert.equal(st({ w1: { preAt: "2026-12-28" } }, "4.2"), "learning");
+  assert.equal(st({ w1: passed }, "4.2"), "done");
+  assert.deepEqual(L.topicStatus(D.weeks, {}, "4.1").weeks.map((w) => w.id), ["w1", "w2"]);
+  assert.equal(st({ w1: passed }, "4.1"), "learning");
+  assert.equal(st({ w1: passed, w2: passed }, "4.1"), "done");
+  const claude = D.exams.find((e) => e.id === "claude");
+  for (const id of Object.keys(D.examTopics)) assert.ok(claude.domains.some((d) => id.startsWith(d.no + ".")), id);
 });
 
 test("nhịp học và cảnh báo tuần trước", () => {
@@ -150,6 +215,8 @@ test("nhập: từ chối file hỏng, sai phiên bản, sai kiểu", () => {
     wrap({ progress: { zz: {} } }),
     wrap({ progress: { w1: { post: 5 } } }),
     wrap({ progress: { w1: { taught: "yes" } } }),
+    wrap({ progress: { w1: { answers: [] } } }),
+    wrap({ progress: { w1: { answers: { q1: { post: 5 } } } } }),
     wrap({ shifts: [{ from: "w1", weeks: 1e9 }] }),
     wrap({ mocks: { claude: [{ date: "2027-02-30", score: 90 }] } }),
     wrap({ mocks: { claude: [{ date: "2027-03-01", score: 101 }] } }),

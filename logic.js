@@ -6,6 +6,7 @@
   const APP_ID = "ai-roadmap";
   const PASS_SCORE = 80;
   const BACKUP_DAYS = 7;
+  const QUESTION_IDS = ["q1", "q2"];
   // Tuần của lộ trình cũ: không hiển thị nữa nhưng dữ liệu đã nhập vẫn được giữ và xuất ra.
   const RETIRED_WEEKS = ["w3", "w4", "w5", "w8", "c1", "c2", "c3", "c4", "c5", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
 
@@ -65,17 +66,47 @@
 
   const filled = (s) => typeof s === "string" && s.trim().length > 0;
 
-  function missingForPass(p) {
+  /* Mỗi tuần học có 3 câu: week.checks (câu 1, 2) rồi tới week.gate (câu 3).
+     Câu 3 lưu ở pre/post như trước nên câu trả lời cũ vẫn đúng chỗ; câu 1, 2 lưu trong answers. */
+  const questionsOf = (week) =>
+    ((week && week.checks) || []).concat({ id: "gate", level: "Tình huống", text: week && week.gate, ok: (week && week.gateOk) || [] });
+  const answerOf = (p, id) => {
+    p = p || {};
+    return id === "gate" ? { draft: p.preDraft, pre: p.pre, post: p.post, good: p.good } : (p.answers && p.answers[id]) || {};
+  };
+  function withAnswer(p, id, patch) {
+    p = p || {};
+    if (id !== "gate") return { ...p, answers: { ...p.answers, [id]: { ...answerOf(p, id), ...patch } } };
+    const { draft, ...rest } = patch;
+    return { ...p, ...rest, ...(draft === undefined ? {} : { preDraft: draft }) };
+  }
+
+  function missingForPass(p, week) {
     p = p || {};
     const missing = [];
+    const qs = questionsOf(week);
+    const which = (test) => qs.map((q, i) => (test(answerOf(p, q.id)) ? i + 1 : 0)).filter(Boolean);
+    const label = (nums) => (qs.length > 1 ? " (câu " + nums.join(", ") + ")" : "");
+    // Câu 1, 2 có thể được thêm sau khi tuần đã mở, nên không đòi câu trả lời đầu tuần của chúng.
     if (!p.preAt || !filled(p.pre)) missing.push("câu trả lời đầu tuần");
-    if (!filled(p.post)) missing.push("câu trả lời cuối tuần");
+    const noPost = which((a) => !filled(a.post));
+    if (noPost.length) missing.push("câu trả lời cuối tuần" + label(noPost));
+    const notGood = which((a) => filled(a.post) && a.good !== true);
+    if (notGood.length) missing.push("tự chấm đủ ý" + label(notGood));
     if (!filled(p.evidence)) missing.push("bằng chứng thực hành");
     if (p.taught !== true) missing.push("xác nhận đã giảng lại");
     return missing;
   }
-  const isPassed = (p) => missingForPass(p).length === 0;
-  const isComplete = (week, p) => (week.type === "learn" ? isPassed(p) : !!(p && p.done));
+  const isPassed = (p, week) => missingForPass(p, week).length === 0;
+  const isComplete = (week, p) => (week.type === "learn" ? isPassed(p, week) : !!(p && p.done));
+
+  /* Mục thi `id` (ví dụ "1.7") học ở những tuần nào và tới đâu: done khi mọi tuần đó đã qua cửa. */
+  function topicStatus(weeks, progress, id) {
+    const at = weeks.filter((w) => (w.topics || []).some((t) => (t[2] || []).includes(id)));
+    const started = (w) => { const p = progress[w.id] || {}; return !!(p.preAt || p.preDraft || p.answers); };
+    const status = at.length && at.every((w) => isPassed(progress[w.id], w)) ? "done" : at.some(started) ? "learning" : "todo";
+    return { weeks: at, status };
+  }
 
   const overdueWeeks = (sched, progress, today) =>
     sched.filter((w) => w.type !== "break" && dayNum(w.end) < dayNum(today) && !isComplete(w, progress[w.id]));
@@ -85,14 +116,16 @@
 
   const unpassedBefore = (sched, progress, weekId) => {
     const i = sched.findIndex((w) => w.id === weekId);
-    return sched.slice(0, i).filter((w) => w.type === "learn" && !isPassed(progress[w.id]));
+    return sched.slice(0, i).filter((w) => w.type === "learn" && !isPassed(progress[w.id], w));
   };
 
   function nextStep(week, p) {
     p = p || {};
     if (week.type !== "learn") return "Thực hành: " + week.practice;
     if (!p.preAt) return "Viết câu trả lời đầu tuần (chưa đọc gì)";
-    if (!filled(p.post)) return "Đọc, làm thực hành rồi trả lời lại câu hỏi";
+    const answers = questionsOf(week).map((q) => answerOf(p, q.id));
+    if (answers.some((a) => !filled(a.post))) return "Đọc, làm thực hành rồi trả lời lại câu hỏi";
+    if (answers.some((a) => a.good !== true)) return "Tự chấm câu trả lời theo ý cần có";
     if (!filled(p.evidence)) return "Ghi bằng chứng thực hành";
     return "Giảng lại cho một người rồi xác nhận";
   }
@@ -161,10 +194,25 @@
         if (typeof p[k] !== "string") fail("Sai ghi chú ở tuần " + id + ".");
         clean[k] = p[k];
       }
-      for (const k of ["taught", "done"]) {
+      for (const k of ["taught", "done", "good"]) {
         if (p[k] === undefined) continue;
         if (typeof p[k] !== "boolean") fail("Sai ô xác nhận ở tuần " + id + ".");
         clean[k] = p[k];
+      }
+      if (p.answers !== undefined) {
+        if (!isObj(p.answers)) fail("Sai câu trả lời ở tuần " + id + ".");
+        clean.answers = {};
+        for (const q of QUESTION_IDS) {
+          const a = p.answers[q];
+          if (a === undefined) continue;
+          if (!isObj(a)) fail("Sai câu trả lời ở tuần " + id + ".");
+          clean.answers[q] = {};
+          for (const [k, type] of [["draft", "string"], ["pre", "string"], ["post", "string"], ["good", "boolean"]]) {
+            if (a[k] === undefined) continue;
+            if (typeof a[k] !== type) fail("Sai câu trả lời ở tuần " + id + ".");
+            clean.answers[q][k] = a[k];
+          }
+        }
       }
       if (p.preAt !== undefined) {
         if (!isDate(p.preAt)) fail("Sai ngày ở tuần " + id + ".");
@@ -210,7 +258,7 @@
 
   const api = {
     SCHEMA_VERSION, PASS_SCORE, dayNum, addDays, diffDays, localISO, isDate, schedule, tryShift,
-    currentPosition, missingForPass, isPassed, isComplete, overdueWeeks, nextWeek, unpassedBefore,
+    currentPosition, topicStatus, questionsOf, answerOf, withAnswer, missingForPass, isPassed, isComplete, overdueWeeks, nextWeek, unpassedBefore,
     nextStep, isReady, examDates, nearestExam, emptyState, hasData, needsBackup, validateState,
     exportText, parseImport
   };
