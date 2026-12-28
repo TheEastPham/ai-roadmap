@@ -7,7 +7,7 @@
   const PASS_SCORE = 80;
   const BACKUP_DAYS = 7;
   // Tuần của lộ trình cũ: không hiển thị nữa nhưng dữ liệu đã nhập vẫn được giữ và xuất ra.
-  const RETIRED_WEEKS = ["w3", "w4", "w8", "c1", "c2", "c3", "c4", "c5", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
+  const RETIRED_WEEKS = ["w3", "w4", "w5", "w8", "c1", "c2", "c3", "c4", "c5", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
 
   // Ngày được biểu diễn bằng chuỗi YYYY-MM-DD; tính toán theo số ngày để không lệch múi giờ.
   const dayNum = (iso) => {

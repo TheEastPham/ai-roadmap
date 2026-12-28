@@ -186,7 +186,7 @@
         h("label", { for: "pre" }, "Câu trả lời đầu tuần (chưa đọc gì)"), area,
         h("p", { class: "muted" }, "Sau khi lưu sẽ không sửa được, để so sánh cuối tuần cho trung thực."),
         h("div", { class: "row" }, btn)),
-        h("p", { class: "muted" }, "Nội dung, chương DDIA và bài thực hành đang ẩn.")];
+        h("p", { class: "muted" }, "Nội dung, phần đọc và bài thực hành đang ẩn.")];
     }
 
     const status = h("div", { id: "status", role: "status" });

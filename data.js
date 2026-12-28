@@ -1,4 +1,5 @@
-/* Toàn bộ nội dung lộ trình. Gốc: roadmap.md (26/12/2026), đổi sang bản tập trung thi Claude Certified Architect (27/12/2026).
+/* Toàn bộ nội dung lộ trình. Gốc: roadmap.md (26/12/2026), đổi sang bản tập trung thi Claude Certified Architect (27/12/2026),
+   thay tuần RAG bằng tuần Context (28/12/2026).
    Sửa nội dung tại đây. Giữ nguyên id của tuần: dữ liệu đã lưu gắn theo id. */
 (function (root) {
   "use strict";
@@ -38,7 +39,7 @@
     firstWeekTasks: [
       { id: "partner", text: "Hỏi công ty có thuộc Claude Partner Network không" },
       { id: "project", text: "Chọn dự án xuyên suốt và xin phép dùng dữ liệu" },
-      { id: "books", text: "Có AI Engineering" },
+      { id: "academy", text: "Vào được Claude Academy (academy.claude.com) và mở khóa về Claude API" },
       { id: "time", text: "Khóa lịch 6 giờ mỗi tuần" }
     ],
     stages: [
@@ -46,8 +47,9 @@
         id: 1, title: "Nền tảng cho kỳ thi", period: "28/12/2026 – 21/2/2027, nghỉ Tết 8–14/2",
         exitCondition: "Một agent chạy thật, có bộ eval và trace",
         notes: [
-          "Evaluation đứng trước RAG và agent, vì không đo được thì không biết thay đổi nào tốt hơn.",
-          "DDIA là Designing Data-Intensive Applications. Đây là phần đọc thêm; số chương ở các tuần theo bản 1."
+          "Evaluation đứng trước agent, vì không đo được thì không biết thay đổi nào tốt hơn.",
+          "Nguồn chính là Claude Academy và tài liệu của Anthropic. Sách chỉ để đọc thêm; số trang là trang trong file PDF.",
+          "AI Engineering (Chip Huyen) nên có nhưng không bắt buộc, tìm được thì đọc thêm."
         ]
       },
       {
@@ -66,48 +68,50 @@
       {
         id: 4, title: "Đào sâu", period: "Từ tháng 6/2027", exitCondition: "Xem lại mỗi quý",
         notes: [
-          "Để sau kỳ thi: rerank, phân quyền tài liệu, cập nhật index; cho 3–5 người trong team dùng thử một tuần.",
-          "DDIA bản 1, để sau kỳ thi: chương 5 và 6 (replication, partitioning), 9 (consistency, consensus), 10 đến 12 (batch, stream gồm change data capture và event sourcing, tương lai của hệ dữ liệu)."
+          "RAG, để sau kỳ thi vì nằm ngoài năm miền thi: embedding, chunking, tìm theo từ khóa, theo vector và kết hợp, trích nguồn. Đọc Mastering of RAG. Thực hành: so ba cách tìm trên cùng bộ câu hỏi, đo recall@5.",
+          "Để sau RAG: rerank, phân quyền tài liệu, cập nhật index; cho 3–5 người trong team dùng thử một tuần.",
+          "DDIA là Designing Data-Intensive Applications, để sau kỳ thi. Số chương theo bản 1: chương 1 (percentile, độ tin cậy, khả năng mở rộng), 3 (B-tree, LSM-tree, full-text), 4 (schema evolution), 7 và 8 (transaction, lỗi từng phần), 5 và 6 (replication, partitioning), 9 (consistency, consensus), 10 đến 12 (batch, stream gồm change data capture và event sourcing, tương lai của hệ dữ liệu)."
         ]
       }
     ],
     weeks: [
-      learn("w1", 1, "2026-12-28", "LLM, structured output và context",
-        "Prompt và structured output (20%), context (15%)",
-        "token, context, sampling, structured output, chi phí",
-        "AI Engineering",
-        "gọi API 50 lần cho một việc, ghi lại chi phí, độ trễ và số lần sai định dạng. Ép schema, thử hội thoại dài",
+      learn("w1", 1, "2026-12-28", "LLM, prompt và structured output",
+        "Prompt và structured output (20%)",
+        "token, sampling, few-shot, structured output, kiểm tra rồi thử lại, chi phí",
+        "Claude Academy: khóa về Claude API. Đọc thêm: Prompt Engineering for LLMs, chương 1–4 (tr. 19–102), đọc lướt",
+        "gọi API 50 lần cho một việc, ghi lại chi phí, độ trễ và số lần sai định dạng. Ép schema",
         "vì sao cùng một prompt cho kết quả khác nhau, và hệ thống của bạn xử lý điều đó ở đâu?"),
       learn("w2", 2, "2027-01-04", "Evaluation",
         "Không phải một miền thi riêng, nhưng cần để đo các tuần sau",
         "định nghĩa “đúng”, bộ ca kiểm thử, dùng LLM chấm điểm và thiên lệch của nó, regression test",
-        "AI Engineering. Đọc thêm: DDIA bản 1, chương 1 (percentile, độ tin cậy, khả năng mở rộng)",
+        "Phần evaluation trong tài liệu Claude. Đọc thêm: LLM Evaluation Guide, tr. 29–35 và 43–49",
         "gán nhãn tay 30 ca thật, gồm cả ca khó và ca phải từ chối",
         "vì sao độ chính xác trung bình 90% vẫn có thể không dùng được?"),
-      learn("w5", 3, "2027-01-11", "RAG",
-        "Ngoài năm miền thi; giữ vì dùng được cho công việc",
-        "embedding, chunking, tìm theo từ khóa, theo vector và kết hợp, trích nguồn",
-        "AI Engineering. Đọc thêm: DDIA bản 1, chương 3 (B-tree, LSM-tree, full-text)",
-        "so ba cách tìm trên cùng bộ câu hỏi, đo recall@5",
-        "câu trả lời sai là do tìm sai hay do sinh sai, và bạn chứng minh bằng gì?"),
+      learn("ctx", 3, "2027-01-11", "Context và độ tin cậy",
+        "Context (15%)",
+        "giới hạn context, hội thoại dài, tóm tắt và chọn lọc thông tin, prompt caching, dẫn nguồn, khi nào chuyển cho người",
+        "Phần context trong tài liệu Claude. Đọc thêm: Prompt Engineering for LLMs, chương 5–7 (tr. 105–184)",
+        "chạy một hội thoại dài tới khi model quên thông tin ban đầu, thử hai cách giữ context rồi đo lại bằng bộ ca của tuần 2",
+        "khi context sắp đầy, giữ gì, bỏ gì, và làm sao biết bỏ như vậy không làm sai câu trả lời?",
+        { proposedGate: true }),
       learn("cc", 4, "2027-01-18", "Claude Code",
         "Cấu hình và quy trình Claude Code (20%)",
         "cấu hình và quy trình Claude Code",
-        "Khóa miễn phí của Anthropic Academy",
+        "Claude Academy: khóa về Claude Code",
         "chuẩn hóa CLAUDE.md, quyền và CI cho một repo",
         "quy tắc nào nên ghi trong CLAUDE.md, quy tắc nào phải ép bằng quyền hoặc CI, và vì sao?",
         { proposedGate: true }),
       learn("mcp", 5, "2027-01-25", "Tool và MCP",
         "Tool và MCP (18%)",
         "thiết kế tool, MCP",
-        "Khóa miễn phí của Anthropic Academy",
+        "Claude Academy: khóa về MCP. Đọc thêm: AI Engineering (bản Daily Dose of Data Science), từ tr. 265",
         "viết một MCP server nhỏ, có xử lý lỗi",
         "khi tool lỗi, nó cần trả về gì để model biết làm gì tiếp?",
         { proposedGate: true }),
       learn("w6", 6, "2027-02-01", "Agent cơ bản",
         "Kiến trúc và điều phối agent (27%)",
         "workflow so với agent, vòng lặp",
-        "AI Engineering. Đọc thêm: DDIA bản 1, chương 4 (schema evolution)",
+        "Building Effective Agents (Anthropic). Đọc thêm: Prompt Engineering for LLMs, chương 8–9 (từ tr. 187); Multi-Agent Systems, chương 2 (tr. 33–60)",
         "giải cùng một việc bằng workflow cố định và bằng agent, so chất lượng với chi phí",
         "việc nào của team không nên dùng agent?"),
       { id: "tet", stageId: 1, type: "break", start: "2027-02-08", title: "Nghỉ Tết",
@@ -115,7 +119,7 @@
       learn("w7", 7, "2027-02-15", "Agent chịu lỗi và nhiều agent",
         "Kiến trúc và điều phối agent (27%)",
         "retry, timeout, giới hạn bước và chi phí, prompt injection, điều phối, quyền tối thiểu, điểm cần người duyệt",
-        "AI Engineering. Đọc thêm: DDIA bản 1, chương 7 và 8 (transaction, lỗi từng phần)",
+        "Tài liệu Claude Agent SDK. Đọc thêm: Multi-Agent Systems, chương 4 (tr. 87–115)",
         "tắt tiến trình giữa chừng và cho tool lỗi, rồi kiểm tra không có hành động nào bị lặp. Vẽ lại kiến trúc dự án, nêu lý do từng lựa chọn",
         "agent bị timeout sau khi gọi API ghi dữ liệu thì làm gì tiếp?"),
 
@@ -170,7 +174,7 @@
       rhythm: [
         "Mỗi tuần: 1 giờ đọc tin, chỉ thử thứ giải được vấn đề đang có",
         "Mỗi tháng: chạy bộ eval với model mới, đổi khi số liệu tốt hơn",
-        "Mỗi quý: xem lại lộ trình, đọc một chương DDIA còn lại",
+        "Mỗi quý: xem lại lộ trình, đọc một chương DDIA",
         "Tháng 2/2028: gia hạn chứng chỉ Claude trước khi hết 12 tháng, nếu còn cần"
       ]
     },

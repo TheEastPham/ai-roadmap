@@ -35,15 +35,15 @@ test("ngày theo giờ máy, không lệch sang UTC", () => {
 });
 
 test("dời lịch: chỉ tuần được chọn và các tuần sau, Tết đứng yên", () => {
-  const s = L.schedule(D.weeks, [{ from: "w5", weeks: 1 }]);
+  const s = L.schedule(D.weeks, [{ from: "ctx", weeks: 1 }]);
   assert.equal(byId(s, "w2").start, "2027-01-04");
-  assert.equal(byId(s, "w5").start, "2027-01-18");
+  assert.equal(byId(s, "ctx").start, "2027-01-18");
   assert.equal(byId(s, "w6").start, "2027-02-15", "nhảy qua Tết");
   assert.equal(byId(s, "w7").start, "2027-02-22");
   assert.equal(byId(s, "tet").start, "2027-02-08");
   assert.equal(byId(s, "m1").start, "2027-03-01");
   assert.equal(new Set(s.map((w) => w.start)).size, s.length, "không tuần nào đè nhau");
-  assert.equal(at("2027-01-12", [{ from: "w5", weeks: 1 }]).status, "gap");
+  assert.equal(at("2027-01-12", [{ from: "ctx", weeks: 1 }]).status, "gap");
 });
 
 test("dời lịch: dời nhiều tuần qua Tết không chồng nhau", () => {
@@ -54,12 +54,12 @@ test("dời lịch: dời nhiều tuần qua Tết không chồng nhau", () => {
 });
 
 test("dời lịch: hoàn tác được, không cho đè tuần trước hoặc Tết", () => {
-  const later = L.tryShift(D.weeks, [], "w5", 2);
+  const later = L.tryShift(D.weeks, [], "ctx", 2);
   assert.ok(later.ok);
-  const back = L.tryShift(D.weeks, later.shifts, "w5", -2);
+  const back = L.tryShift(D.weeks, later.shifts, "ctx", -2);
   assert.ok(back.ok);
   assert.deepEqual(L.schedule(D.weeks, back.shifts).map((w) => w.start), base().map((w) => w.start));
-  assert.equal(L.tryShift(D.weeks, [], "w5", -1).ok, false);
+  assert.equal(L.tryShift(D.weeks, [], "ctx", -1).ok, false);
   assert.equal(L.tryShift(D.weeks, [], "w7", -1).ok, false);
   for (const bad of [0, 1.5, 53, NaN]) assert.equal(L.tryShift(D.weeks, [], "w1", bad).ok, false);
   assert.equal(L.tryShift(D.weeks, [], "tet", 1).ok, false);
@@ -79,7 +79,7 @@ test("nhịp học và cảnh báo tuần trước", () => {
   assert.equal(L.overdueWeeks(s, {}, "2027-01-04").length, 1);
   assert.equal(L.overdueWeeks(s, { w1: passed }, "2027-01-04").length, 0);
   assert.equal(L.overdueWeeks(s, {}, "2027-02-14").length, 6, "Tết không tính");
-  assert.deepEqual(L.unpassedBefore(s, { w1: passed }, "w5").map((w) => w.id), ["w2"]);
+  assert.deepEqual(L.unpassedBefore(s, { w1: passed }, "ctx").map((w) => w.id), ["w2"]);
   assert.equal(L.nextWeek(s, { w1: passed }).id, "w2");
 });
 
