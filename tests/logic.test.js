@@ -30,6 +30,19 @@ test("mục đọc thêm DDIA: đủ trường, tổng thời gian vừa phần 
   }
 });
 
+test("AI Engineering Guidebook: mỗi phần đọc có số trang và tên mục để tìm", () => {
+  const weeks = D.weeks.filter((w) => w.guidebook);
+  assert.deepEqual(weeks.map((w) => w.id), ["w1", "w2", "ctx", "mcp", "w6"]);
+  for (const w of weeks) {
+    const [from, to] = w.guidebook.pages.split("–").map(Number);
+    assert.ok(from > 0 && from < to && to <= 384, w.id);
+    assert.ok(w.guidebook.find.length > 0 && w.guidebook.find.every((x) => x.trim()) && w.guidebook.why.trim(), w.id);
+  }
+  assert.ok(w1.guidebook.find.includes("5 Levels of Agentic AI Systems"));
+  assert.ok(D.guidebook.url.startsWith("https://"));
+  assert.equal(D.method.priority.length, 4);
+});
+
 test("tuần hiện tại: trước, trong, Tết, sau, và các biên", () => {
   assert.equal(at("2026-12-26").status, "before");
   assert.equal(at("2026-12-26").days, 2);

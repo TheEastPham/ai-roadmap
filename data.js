@@ -5,6 +5,7 @@
   "use strict";
 
   const SRC = {
+    guidebook: "https://drive.google.com/file/d/1_s2UaD7tEPECjgC5YMOa1LIOB9HUWFO-/view?usp=sharing",
     guide: "https://cc.sj-cdn.net/instructor/34hhd92iyp94a0gtbr15cy5jk/public/1798161298/Claude_Certified_Architect_-_Foundations_Exam_Guide_v1.2.pdf",
     eep: "https://www.everyexamprep.com/exams/claude-certified-architect-foundations",
     tc: "https://trainingcamp.com/articles/claude-certifications-explained-all-four-anthropic-exams-costs-and-who-can-take-them/",
@@ -435,6 +436,16 @@
       accountNote: "Làm tiếp trên agent của tuần 6 nên vẫn cần API. Buổi 2 tập subagent ngay trong Claude Code bằng tài khoản Team." }
   };
 
+  /* Phần đọc trong The AI Engineering Guidebook (bản 384 trang), theo số trang của file PDF. find: đúng tên mục tiếng Anh để tìm trong sách. */
+  const GUIDEBOOK = {
+    w1: { pages: "232–245", find: ["5 Levels of Agentic AI Systems", "30 Must-Know Agentic AI Terms", "4 Layers of Agentic AI", "7 Patterns in Multi-Agent Systems"],
+      why: "Đọc phần này đầu tiên để có bản đồ toàn cảnh, khoảng 30–45 phút." },
+    w2: { pages: "332–358", find: ["LLM Evaluation", "G-eval", "Red teaming LLM apps"], why: "Các cách chấm điểm, và cách thử tấn công hệ thống." },
+    ctx: { pages: "147–176", find: ["What is Context Engineering?", "6 Types of Contexts for AI Agents", "Context Engineering in Claude Skills"], why: "Các loại context và cách chọn thứ đưa vào." },
+    mcp: { pages: "265–304", find: ["What is MCP?", "Tools, Resources and Prompts", "Common Pitfall: Tool Overload"], why: "Kiến trúc MCP và lỗi khi có quá nhiều tool." },
+    w6: { pages: "177–205", find: ["What is an AI Agent?", "Building blocks of AI Agents", "5 Agentic AI Design Patterns"], why: "Thành phần của agent, memory và 5 mẫu thiết kế." }
+  };
+
   const learn = (id, no, start, title, examDomain, content, read, practice, gate, extra) =>
     ({ id, no, stageId: 1, type: "learn", start, title, examDomain, content, read, practice, gate, ...extra });
   const exam = (id, start, title, practice) => ({ id, stageId: 2, type: "exam", start, title, practice });
@@ -453,6 +464,12 @@
         { time: "2,5 giờ", text: "học theo mục “Nguồn học” của tuần." },
         { time: "2,5 giờ", text: "làm bài thực hành trên cùng một dự án." },
         { time: "30 phút cuối", text: "trả lời lại 3 câu hỏi, tự chấm theo ý cần có, rồi giảng cho một người trong team." }
+      ],
+      priority: [
+        "Khóa học của Claude và tài liệu Anthropic",
+        "Bài thực hành",
+        "Sách của tuần, đúng số trang đã ghi, AI Engineering Guidebook trước",
+        "DDIA, 12–22 phút mỗi tuần; đọc trọn chương để sau kỳ thi"
       ],
       notes: [
         "Câu nào sai thì học lại đúng phần đó: câu 1 là hiểu, câu 2 là áp dụng, câu 3 là tình huống. Nếu đúng hết ngay từ đầu, bỏ phần đọc nhưng vẫn làm bài thực hành. Nếu chưa qua cửa, học lại tuần đó thay vì đi tiếp.",
@@ -476,7 +493,8 @@
           "Claude Team và Claude API là hai thứ riêng. Team: ứng dụng Claude và Claude Code, đăng nhập là dùng. API: gọi từ code của bạn, cần API key từ platform.claude.com. Gói Team có kèm tín dụng API hằng tháng, gộp chung cả tổ chức. Mỗi buổi học đều ghi rõ dùng loại nào.",
           "Khóa Building with the Claude API (67 bài) sắp bị gỡ, nên lộ trình dùng các khóa ngắn thay thế nó.",
           "DDIA là Designing Data-Intensive Applications, bản 2. File epub không có số trang, nên lộ trình ghi chương, mục và vị trí trong chương. Mỗi tuần chỉ chọn mục liên quan, không bắt buộc: hết giờ thì bỏ qua, đừng cắt phần thực hành.",
-          "AI Engineering (Chip Huyen) nên có nhưng không bắt buộc, tìm được thì đọc thêm."
+          "The AI Engineering Guidebook (Daily Dose of Data Science, 2025) là bản đồ toàn cảnh, không phải đề cương; học gì vẫn theo exam guide. Số trang tính theo bản 384 trang, bản cập nhật sau có thể lệch.",
+          "AI Engineering (Chip Huyen) là cuốn khác, nên có nhưng không bắt buộc, tìm được thì đọc thêm."
         ]
       },
       {
@@ -497,6 +515,7 @@
         notes: [
           "RAG, để sau kỳ thi vì nằm ngoài năm miền thi: embedding, chunking, tìm theo từ khóa, theo vector và kết hợp, trích nguồn. Đọc Mastering of RAG và DDIA bản 2, chương 4 (Full-Text Search, Vector Embeddings). Thực hành: so ba cách tìm trên cùng bộ câu hỏi, đo recall@5.",
           "Để sau RAG: rerank, phân quyền tài liệu, cập nhật index (DDIA bản 2, chương 12: Keeping Systems in Sync và Change Data Capture); cho 3–5 người trong team dùng thử một tuần.",
+          "The AI Engineering Guidebook, phần để sau kỳ thi: RAG (tr. 106–146), LLM Observability (tr. 371–384).",
           "DDIA bản 2, đọc trọn chương sau kỳ thi. Thứ tự gợi ý: 8 (Transactions), 9 (Distributed Systems), 12 (Stream Processing), 5 (Encoding), 4 (Storage), 13 (Streaming Philosophy), 6 (Replication), 7 (Sharding), 10 (Consensus), 2, 3, 1, 11 (Batch), 14 (đạo đức dữ liệu)."
         ]
       }
@@ -538,7 +557,7 @@
       learn("mcp", 5, "2027-01-25", "Tool và MCP",
         "Tool và MCP (18%)",
         "thiết kế tool, MCP",
-        "AI Engineering (bản Daily Dose of Data Science), từ tr. 265",
+        "",
         "viết một MCP server nhỏ, có xử lý lỗi",
         "khi tool lỗi, nó cần trả về gì để model biết làm gì tiếp?",
         { proposedGate: true, ddia: { minutes: 22, sections: [
@@ -626,6 +645,7 @@
       ]
     },
     sourcesNote: "Tra cứu ngày 26/12/2026.",
+    guidebook: { label: "The AI Engineering Guidebook (đọc online)", url: SRC.guidebook },
     sources: [
       { label: "Đề cương AIP-C01, AWS", url: SRC.aws },
       { label: "Claude Certified Architect – Foundations, EveryExamPrep", url: SRC.eep },
@@ -635,7 +655,7 @@
     ]
   };
 
-  for (const w of data.weeks) if (DETAILS[w.id]) Object.assign(w, DETAILS[w.id], SOURCES[w.id], ACCOUNTS[w.id]);
+  for (const w of data.weeks) if (DETAILS[w.id]) Object.assign(w, DETAILS[w.id], SOURCES[w.id], ACCOUNTS[w.id], GUIDEBOOK[w.id] && { guidebook: GUIDEBOOK[w.id] });
 
   if (typeof module !== "undefined" && module.exports) module.exports = data;
   else root.ROADMAP = data;

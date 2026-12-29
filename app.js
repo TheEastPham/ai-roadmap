@@ -226,6 +226,8 @@
     }
     if (pos.status === "after") out.push(card(h("h2", null, "Nhịp duy trì"), list(D.afterCerts.rhythm)));
 
+    if (next && next.type === "learn") out.push(card(h("h2", null, "Thứ tự ưu tiên mỗi tuần"), priorityList()));
+
     if (!D.firstWeekTasks.every((x) => state.tasks[x.id])) {
       out.push(card(h("h2", null, "Việc làm trong tuần đầu"), D.firstWeekTasks.map((x) =>
         h("label", { class: "check" },
@@ -236,6 +238,9 @@
     }
     return out;
   }
+
+  const priorityList = () => [h("p", { class: "muted" }, "Thiếu giờ thì cắt từ dưới lên, bắt đầu từ số 4."),
+    h("ol", { class: "priority" }, D.method.priority.map((x) => h("li", null, x)))];
 
   /* ---------- màn Lộ trình ---------- */
   function viewRoadmap() {
@@ -273,7 +278,9 @@
     h("ul", null, w.courses.map((c) => h("li", null, h("strong", null, link(c)), ` (khoảng ${c.minutes} phút)`, h("ul", null, c.lessons.map((l) => h("li", null, link(l))))))),
     h("h3", null, "Tài liệu chính thức"),
     h("ul", null, w.links.map((l) => h("li", null, link(l)))),
-    w.read || w.ddia ? h("h3", null, "Sách, đọc thêm nếu còn giờ") : null,
+    w.guidebook || w.read || w.ddia ? h("h3", null, "Sách, đọc thêm nếu còn giờ") : null,
+    w.guidebook ? [h("p", null, link(D.guidebook), ": ", h("strong", null, "tr. " + w.guidebook.pages)),
+      h("p", null, "Tìm trong sách theo tên mục:"), list(w.guidebook.find), h("p", { class: "muted" }, w.guidebook.why)] : null,
     w.read ? h("p", null, w.read) : null,
     w.ddia ? [h("p", null, `DDIA bản 2 (khoảng ${w.ddia.minutes} phút):`), list(w.ddia.sections), h("p", { class: "muted" }, w.ddia.why)] : null);
 
@@ -324,6 +331,7 @@
     h("ul", null, w.sessions.map(([name, text], i) => h("li", null, h("strong", null, name + ": "), text,
       w.accounts ? h("p", { class: "account" }, "Dùng: ", h("strong", null, w.accounts[i])) : null))),
     w.accountNote ? h("p", { class: "output" }, w.accountNote) : null,
+    w.type === "learn" ? [h("h3", null, "Thứ tự ưu tiên"), priorityList()] : null,
     w.type === "learn" ? D.method.notes.map((n) => h("p", { class: "muted" }, n)) : null);
 
   function learnBody(w) {
